@@ -17,5 +17,24 @@
   <form id="resetFinishForm" hidden><p>Enter the code emailed to you and choose a new password.</p><label>Reset code<input id="resetCode" type="text" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6,8}" maxlength="8"></label><label>New password<input id="newPassword" type="password" autocomplete="new-password" required minlength="6"></label><button class="primary auth-main" id="finishReset" type="submit">Set new password</button></form>
   <button id="backToPassword" class="textbtn" type="button" hidden>← Back to sign in</button>
 </div>
-<div id="signedInPanel" hidden><p id="signedInAs"></p><button class="secondary" id="logout" type="button">Sign out</button></div><p id="syncMessage" role="status" aria-live="polite"></p><button class="textbtn" id="closeSync" type="button">Close</button></div></dialog>
+<div id="signedInPanel" hidden><p id="signedInAs"></p><section class="household-panel" id="householdSharePanel">
+  <h4>My Household</h4>
+  <p>Share one grocery list across separate Usuals accounts.</p>
+  <div id="householdMembers" aria-live="polite">Loading household members…</div>
+  <div id="householdOwnerActions" hidden>
+    <button class="secondary" id="createHouseholdInvite" type="button">＋ Invite household member</button>
+    <div id="householdInviteResult" hidden>
+      <p>Share this one-time code privately. It expires after 7 days.</p>
+      <code id="householdInviteCode"></code>
+      <button class="secondary" id="copyHouseholdInvite" type="button">Copy code</button>
+    </div>
+  </div>
+  <form id="householdJoinForm">
+    <label>Have an invitation code?<input id="householdJoinCode" required placeholder="Paste invitation code" autocomplete="off"></label>
+    <p class="household-warning">Joining another household replaces your current personal grocery list. Back it up first if you want to keep it.</p>
+    <button class="secondary" id="joinHousehold" type="submit">Join Household</button>
+  </form>
+  <p id="householdMessage" role="status" aria-live="polite"></p>
+</section>
+<button class="secondary" id="logout" type="button">Sign out</button></div><p id="syncMessage" role="status" aria-live="polite"></p><button class="textbtn" id="closeSync" type="button">Close</button></div></dialog>
 <script type="module" src="./app.js"></script></body></html>

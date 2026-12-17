@@ -93,6 +93,7 @@ async function prepareAccount(){
  }
  householdId=id;
  await pull();
+ if($('syncDialog').open)await refreshHouseholdMembers();
 }
 async function pull(){
  if(!cloud||!session||!householdId||pullInProgress)return;
@@ -154,7 +155,7 @@ async function loadSupabase(){
   await handleAuth(auth.session);
  }catch(err){$('status').textContent='Cloud unavailable · Local only';showSyncMessage(`Could not connect: ${err.message}`)}
 }
-$('syncBtn').onclick=()=>{$('syncDialog').showModal();updateSyncUI()};
+$('syncBtn').onclick=()=>{$('syncDialog').showModal();updateSyncUI();if(session)refreshHouseholdMembers()};
 $('closeSync').onclick=()=>$('syncDialog').close();
 // Passwords stay with Supabase Auth; they are never stored in Usuals or localStorage.
 let authMode='signin', pendingCodeEmail='', pendingCodeType='email';
@@ -245,5 +246,69 @@ $('resetFinishForm').onsubmit=async event=>{
  });
 };
 $('logout').onclick=async()=>{if(!cloud)return;const {error}=await cloud.auth.signOut();if(error)showSyncMessage(error.message);else await handleAuth(null)};
+// HOUSEHOLD SHARING: only existing authenticated members can call secured RPCs.
+let householdRole = null;
+function householdNote(message){$('householdMessage').textContent = message;}
+async function refreshHouseholdMembers(){
+ if(!session || !cloud || !householdId)return;
+ const {data:members,error}=await cloud.rpc('list_household_members');
+ if(error){householdNote('Household sharing needs the Supabase SQL upgrade. '+error.message);return;}
+ const me=members.find(m=>m.user_id===session.user.id);
+ householdRole=me?.member_role||'member';
+ $('householdOwnerActions').hidden=householdRole!=='owner';
+ $('householdMembers').replaceChildren();
+ members.forEach(m=>{
+   const line=document.createElement('div');line.className='household-member';
+   const description=document.createElement('span');
+   description.textContent=`${m.member_email} · ${m.member_role==='owner'?'Owner':'Member'}`;
+   line.append(description);
+   if(householdRole==='owner' && m.user_id!==session.user.id){
+     const remove=document.createElement('button');remove.type='button';
+     remove.className='danger';remove.textContent='Remove';
+     remove.onclick=async()=>{
+       if(!confirm(`Remove ${m.member_email} from your household?`))return;
+       remove.disabled=true;
+       const {error:removeError}=await cloud.rpc('remove_household_member',{p_user_id:m.user_id});
+       householdNote(removeError?removeError.message:'Member removed.');
+       await refreshHouseholdMembers();
+     };
+     line.append(remove);
+   }
+   $('householdMembers').append(line);
+ });
+}
+$('createHouseholdInvite').onclick=async()=>{
+ const button=$('createHouseholdInvite');button.disabled=true;
+ try{
+  const {data:code,error}=await cloud.rpc('create_household_invite');
+  if(error)throw error;
+  $('householdInviteCode').textContent=code;
+  $('householdInviteResult').hidden=false;
+  householdNote('Invitation created. Give the code only to the person you want to invite.');
+ }catch(err){householdNote(err.message)}finally{button.disabled=false}
+};
+$('copyHouseholdInvite').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('householdInviteCode').textContent);householdNote('Invitation code copied.');}
+ catch{householdNote('Copy the code shown above manually.');}
+};
+$('householdJoinForm').onsubmit=async event=>{
+ event.preventDefault();
+ const code=$('householdJoinCode').value.trim();
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(code)){
+   householdNote('Enter the complete invitation code.');return;
+ }
+ if(!confirm('Joining this household will replace YOUR current personal grocery list and cannot be undone. Back up anything you want to keep. Continue?'))return;
+ const button=$('joinHousehold');button.disabled=true;
+ try{
+   const {error}=await cloud.rpc('redeem_household_invite',{p_code:code});
+   if(error)throw error;
+   clearTimeout(saveTimer);saveTimer=null;
+   await stopRealtime();householdId=null;
+   await prepareAccount();
+   $('householdJoinCode').value='';$('householdInviteResult').hidden=true;
+   householdNote('Joined household! Your shared list is now active.');
+   await refreshHouseholdMembers();
+ }catch(err){householdNote(err.message)}finally{button.disabled=false}
+};
 render();updateSyncUI();loadSupabase();
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
